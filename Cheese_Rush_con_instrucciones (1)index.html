@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f4d98b">
+<title>Cheese Rush</title>
+<style>
+:root{--ink:#382719;--cream:#fff5d9;--gold:#f4c542}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:linear-gradient(135deg,#f8e7b8,#e9c98e);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;justify-content:center;padding:14px}
+.app{width:min(100%,760px);text-align:center}
+h1{font-size:clamp(2rem,7vw,3.4rem);line-height:1.05;margin:8px 0;color:#7a451f;text-shadow:2px 3px 0 #fff0bd}
+.subtitle{margin:0 0 12px;font-weight:700}
+.hud{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin:10px auto}
+.pill{background:#fff8e6;border:2px solid var(--ink);border-radius:14px;padding:7px 13px;font-weight:800;box-shadow:0 3px 0 #8c633b}
+.stage{position:relative;width:100%;background:#fff3d2;border:4px solid var(--ink);border-radius:20px;overflow:hidden;box-shadow:0 7px 0 #8c633b}
+canvas{display:block;width:100%;height:auto;touch-action:none}
+.overlay{position:absolute;inset:0;background:#3b281dcc;display:flex;align-items:center;justify-content:center;padding:18px}
+.panel{background:#fff5dc;border:4px solid var(--ink);border-radius:20px;padding:20px;max-width:420px;width:100%;box-shadow:0 7px 0 #8c633b}
+.panel h2{margin:0 0 8px;font-size:clamp(1.4rem,5vw,2rem)}
+.panel p{margin:8px 0 16px}
+button{font:inherit;font-weight:850;color:var(--ink);background:var(--gold);border:3px solid var(--ink);border-radius:13px;padding:10px 17px;box-shadow:0 4px 0 #8c633b;cursor:pointer;touch-action:manipulation}
+button:active{transform:translateY(3px);box-shadow:0 1px 0 #8c633b}
+button:focus-visible{outline:3px solid #2463a6;outline-offset:3px}
+button.secondary{background:#fff8e6}
+.actions{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin:14px 0}
+.controls{display:grid;grid-template-columns:repeat(3,58px);grid-template-rows:repeat(2,48px);gap:6px;justify-content:center;margin:12px auto}
+.controls button{padding:4px;font-size:1.25rem}
+.controls .up{grid-column:2;grid-row:1}.controls .left{grid-column:1;grid-row:2}.controls .down{grid-column:2;grid-row:2}.controls .right{grid-column:3;grid-row:2}
+.help{font-size:.9rem;margin:8px auto 18px;max-width:620px}
+[hidden]{display:none!important}
+.welcome-screen{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:22px;background:linear-gradient(135deg,#fff8e8 0%,#f5dfb0 100%);border:10px solid #6a4227;border-radius:28px;text-align:center;overflow:auto}
+.welcome-card{width:min(100%,760px);padding:24px 18px}
+.welcome-mouse{font-size:clamp(3.5rem,10vw,6rem);line-height:1.1;margin-bottom:12px}
+.welcome-title{font-size:clamp(2.8rem,9vw,5rem);font-weight:950;line-height:.98;letter-spacing:1px;color:#e9a51c;text-shadow:3px 4px 0 #60391f;margin:10px 0 22px}
+.welcome-copy{font-size:clamp(1.05rem,3vw,1.55rem);line-height:1.5;margin:0 auto 28px;max-width:680px}
+.welcome-start{font-size:clamp(1.15rem,3vw,1.55rem);padding:16px 30px;border-radius:20px;border-width:4px}
+.instruction-panel{max-width:660px;padding:clamp(18px,4vw,30px);font-size:clamp(.98rem,2.5vw,1.2rem);line-height:1.45}
+.instruction-panel h2{font-size:clamp(1.8rem,5vw,2.5rem);margin-bottom:14px}
+.instruction-list{padding:0;list-style:none;text-align:left;margin:18px auto;max-width:560px}
+.instruction-list li{margin:11px 0}
+.instruction-controls{margin-top:18px;font-weight:700}
+@media(max-width:520px){.welcome-screen{border-width:6px;padding:12px}.welcome-card{padding:16px 8px}.panel{padding:16px}.instruction-list{text-align:left}}
+@media(min-width:650px) and (hover:hover) and (pointer:fine){.controls{display:none}}
+</style>
+</head>
+<body>
+<div class="welcome-screen" id="welcomeScreen">
+  <div class="welcome-card">
+    <div class="welcome-mouse" aria-hidden="true">🐭</div>
+    <div class="welcome-title">CHEESE<br>RUSH</div>
+    <p class="welcome-copy">¡Ayuda al ratoncito a recorrer la cocina, recoger quesos y superar los cinco niveles!</p>
+    <button class="welcome-start" id="welcomeStartButton" type="button">¡Iniciar partida!</button>
+    <p class="welcome-copy" style="margin:24px auto 0;color:#806047">Usa las flechas o W, A, S y D para cambiar de dirección.</p>
+  </div>
+</div>
+<main class="app">
+  <h1>🧀 Cheese Rush</h1>
+  <p class="subtitle">¡Ayuda al ratoncito a reunir todos los quesos!</p>
+  <div class="hud" aria-live="polite">
+    <div class="pill">Nivel: <span id="level">1</span>/5</div>
+    <div class="pill">Quesos: <span id="cheeseCount">0</span>/<span id="target">5</span></div>
+    <div class="pill">Puntos: <span id="score">0</span></div>
+  </div>
+  <section class="stage">
+    <canvas id="game" width="720" height="760" aria-label="Tablero de Cheese Rush"></canvas>
+    <div class="overlay" id="overlay" hidden>
+      <div class="panel instruction-panel">
+        <h2 id="panelTitle">¿Cómo jugar?</h2>
+        <p id="panelText">El ratón avanza automáticamente una casilla a la vez. Cambia su dirección para alcanzar los quesos.</p>
+        <ul class="instruction-list" id="instructionList">
+          <li>🧀 Cada queso vale <strong>10 puntos</strong> y hace crecer al ratoncito.</li>
+          <li>📦 Evita las cajas y los bordes del tablero. Si chocas, termina la partida.</li>
+          <li>⭐ Recoge los quesos necesarios para completar cada nivel: <strong>5, 6, 8, 9 y 12</strong>.</li>
+          <li>🏁 Son <strong>5 niveles</strong>. La velocidad aumenta poco a poco conforme avanzas.</li>
+        </ul>
+        <p class="instruction-controls"><strong>Controles:</strong> usa las flechas o W, A, S y D para cambiar de dirección. Pulsa <strong>ESPACIO</strong> para pausar. En teléfono o iPad, utiliza los botones de dirección.</p>
+        <div class="actions">
+          <button id="mainButton" type="button">¡A jugar!</button>
+          <button id="nextLevelButton" type="button" hidden>Pasar al siguiente nivel</button>
+          <button id="levelRestartButton" class="secondary" type="button" hidden>Reiniciar</button>
+        </div>
+      </div>
+    </div>
+  </section>
+  <div class="actions">
+    <button id="pauseButton" class="secondary" type="button">⏸ Pausar</button>
+    <button id="restartButton" class="secondary" type="button">↻ Reiniciar</button>
+  </div>
+  <div class="controls" aria-label="Controles táctiles">
+    <button class="up" data-dir="up" type="button" aria-label="Arriba">▲</button>
+    <button class="left" data-dir="left" type="button" aria-label="Izquierda">◀</button>
+    <button class="down" data-dir="down" type="button" aria-label="Abajo">▼</button>
+    <button class="right" data-dir="right" type="button" aria-label="Derecha">▶</button>
+  </div>
+  <p class="help">Computadora: flechas o W, A, S, D. Pausa: barra espaciadora. Teléfono o iPad: usa los botones de dirección.</p>
+</main>
+<script>
+(() => {
+"use strict";
+
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+const $ = id => document.getElementById(id);
+
+const COLS = 12;
+const ROWS = 12;
+const CELL = 42;
+const BOARD_X = 108;
+const BOARD_Y = 154;
+
+const targets = [5, 6, 8, 9, 12];
+const obstacleCounts = [0, 2, 4, 6, 8];
+// Milisegundos entre movimientos: un valor mayor significa menor velocidad.
+const STEP_MS_BY_LEVEL = [185, 185, 155, 130, 115];
+const MIN_STEP_MS = 110; // Límite de velocidad máxima.
+
+let state = "ready";
+let level = 0;
+let score = 0;
+let collected = 0;
+let snake = [];
+let direction = {x:1,y:0};
+let nextDirection = {x:1,y:0};
+let cheese = null;
+let obstacles = [];
+let lastTime = 0;
+let accumulator = 0;
+let animationId = 0;
+let stepMs = STEP_MS_BY_LEVEL[0];
+
+function updateHud() {
+  $("level").textContent = String(level + 1);
+  $("cheeseCount").textContent = String(collected);
+  $("target").textContent = String(targets[level]);
+  $("score").textContent = String(score);
+}
+
+function same(a,b) {
+  return a.x === b.x && a.y === b.y;
+}
+
+function randomCell() {
+  return {
+    x: Math.floor(Math.random() * COLS),
+    y: Math.floor(Math.random() * ROWS)
+  };
+}
+
+function occupied(p) {
+  return snake.some(s => same(s,p)) ||
+         obstacles.some(o => same(o,p));
+}
+
+function spawnCheese() {
+  // El tablero tiene 144 casillas y como máximo 11 casillas ocupadas
+  // por ratón y obstáculos; aun así se limita el número de intentos.
+  let p = null;
+  for (let attempts=0; attempts<500; attempts++) {
+    const candidate = randomCell();
+    if (!occupied(candidate)) {
+      p = candidate;
+      break;
+    }
+  }
+  cheese = p;
+}
+
+function makeLevel() {
+  // El ratón vuelve a su tamaño inicial al comenzar cada nivel.
+  snake = [
+    {x:2,y:6},
+    {x:1,y:6},
+    {x:0,y:6}
+  ];
+  direction = {x:1,y:0};
+  nextDirection = {x:1,y:0};
+  collected = 0;
+  obstacles = [];
+
+  // Se colocan obstáculos al menos a cuatro casillas Manhattan
+  // de la cabeza inicial y nunca sobre el cuerpo del ratón.
+  const safe = {x:2,y:6};
+  let attempts = 0;
+  while (obstacles.length < obstacleCounts[level] && attempts < 1000) {
+    const p = randomCell();
+    attempts++;
+    const distance = Math.abs(p.x-safe.x) + Math.abs(p.y-safe.y);
+    if (distance >= 4 &&
+        !snake.some(s => same(s,p)) &&
+        !obstacles.some(o => same(o,p))) {
+      obstacles.push(p);
+    }
+  }
+
+  stepMs = Math.max(MIN_STEP_MS, STEP_MS_BY_LEVEL[level]);
+  spawnCheese();
+  updateHud();
+  draw();
+}
+
+function startGame() {
+  cancelAnimationFrame(animationId);
+  level = 0;
+  score = 0;
+  state = "playing";
+  makeLevel();
+  $("mainButton").hidden = false;
+  $("nextLevelButton").hidden = true;
+  $("levelRestartButton").hidden = true;
+  $("overlay").hidden = true;
+  $("pauseButton").textContent = "⏸ Pausar";
+  lastTime = 0;
+  accumulator = 0;
+  animationId = requestAnimationFrame(loop);
+}
+
+function showLevelComplete() {
+  state = "levelComplete";
+  const nextLevel = level + 2; // El nivel actual está guardado con índice desde cero.
+  $("panelTitle").textContent = "¡Felicidades, has pasado al siguiente nivel!";
+  $("panelText").textContent = `Has completado el nivel ${level + 1}. El siguiente nivel será el ${nextLevel}. ¿Quieres continuar o reiniciar el juego?`;
+  $("mainButton").hidden = true;
+  $("nextLevelButton").textContent = `Pasar al nivel ${nextLevel}`;
+  $("nextLevelButton").hidden = false;
+  $("levelRestartButton").hidden = false;
+  $("overlay").hidden = false;
+  $("pauseButton").textContent = "⏸ Pausar";
+}
+
+function beginNextLevel() {
+  if (state !== "levelComplete") return;
+  level++;
+  state = "playing";
+  $("mainButton").hidden = false;
+  $("nextLevelButton").hidden = true;
+  $("levelRestartButton").hidden = true;
+  $("overlay").hidden = true;
+  makeLevel();
+  lastTime = 0;
+  accumulator = 0;
+  animationId = requestAnimationFrame(loop);
+}
+
+function endGame(won) {
+  state = won ? "won" : "lost";
+  $("panelTitle").textContent = won
+    ? "¡Ganaste Cheese Rush!"
+    : "¡Fin del juego!";
+  $("panelText").textContent = won
+    ? `¡Felicidades! Completaste los cinco niveles y reuniste ${score} puntos.`
+    : `Obtuviste ${score} puntos. ¡Inténtalo otra vez y ayuda al ratón a completar los niveles!`;
+  $("mainButton").textContent = "Jugar de nuevo";
+  $("mainButton").hidden = false;
+  $("nextLevelButton").hidden = true;
+  $("levelRestartButton").hidden = true;
+  $("overlay").hidden = false;
+  $("pauseButton").textContent = "⏸ Pausar";
+}
+
+function setDirection(name) {
+  const dirs = {
+    up:{x:0,y:-1},
+    down:{x:0,y:1},
+    left:{x:-1,y:0},
+    right:{x:1,y:0}
+  };
+  const d = dirs[name];
+  if (!d || state !== "playing") return;
+
+  // Evita invertir directamente el sentido de marcha.
+  if (d.x === -direction.x && d.y === -direction.y) return;
+  nextDirection = d;
+}
+
+function step() {
+  direction = nextDirection;
+  const head = {
+    x: snake[0].x + direction.x,
+    y: snake[0].y + direction.y
+  };
+
+  // Colisión con los bordes y las cajas.
+  if (head.x < 0 || head.x >= COLS ||
+      head.y < 0 || head.y >= ROWS ||
+      obstacles.some(o => same(o,head))) {
+    endGame(false);
+    return;
+  }
+
+  const eating = cheese !== null && same(head,cheese);
+  // Si no come, la cola se mueve en este mismo paso y esa casilla
+  // sí puede ocuparse; si come, el cuerpo completo permanece.
+  const bodyToCheck = eating ? snake : snake.slice(0,-1);
+  if (bodyToCheck.some(s => same(s,head))) {
+    endGame(false);
+    return;
+  }
+
+  snake.unshift(head);
+
+  if (eating) {
+    collected++;
+    score += 10;
+    updateHud();
+
+    if (collected >= targets[level]) {
+      if (level === targets.length - 1) {
+        endGame(true);
+        return;
+      }
+      showLevelComplete();
+      return;
+    }
+    spawnCheese();
+  } else {
+    snake.pop();
+  }
+}
+
+function loop(timestamp) {
+  if (state !== "playing") return;
+  if (!lastTime) lastTime = timestamp;
+
+  const delta = Math.min(timestamp - lastTime, 100);
+  lastTime = timestamp;
+  accumulator += delta;
+
+  while (accumulator >= stepMs && state === "playing") {
+    accumulator -= stepMs;
+    step();
+  }
+
+  draw();
+  if (state === "playing") {
+    animationId = requestAnimationFrame(loop);
+  }
+}
+
+// Dibuja rectángulos redondeados sin depender de CanvasRenderingContext2D.roundRect,
+// para mejorar compatibilidad con versiones anteriores de Safari.
+function roundedRect(x,y,w,h,r,fill,stroke) {
+  const radius = Math.min(r,w/2,h/2);
+  ctx.beginPath();
+  ctx.moveTo(x+radius,y);
+  ctx.lineTo(x+w-radius,y);
+  ctx.quadraticCurveTo(x+w,y,x+w,y+radius);
+  ctx.lineTo(x+w,y+h-radius);
+  ctx.quadraticCurveTo(x+w,y+h,x+w-radius,y+h);
+  ctx.lineTo(x+radius,y+h);
+  ctx.quadraticCurveTo(x,y+h,x,y+h-radius);
+  ctx.lineTo(x,y+radius);
+  ctx.quadraticCurveTo(x,y,x+radius,y);
+  ctx.closePath();
+  ctx.fillStyle = fill;
+  ctx.fill();
+  if (stroke) {
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+  }
+}
+
+function drawKitchen() {
+  ctx.fillStyle = "#f5dfaa";
+  ctx.fillRect(0,0,720,760);
+
+  // Azulejos de la pared.
+  for (let y=0;y<145;y+=36) {
+    for (let x=0;x<720;x+=60) {
+      ctx.fillStyle = "#fff0c9";
+      ctx.fillRect(x+1,y+1,58,34);
+      ctx.strokeStyle = "#d9bd83";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x+1,y+1,58,34);
+    }
+  }
+
+  // Repisa y frascos.
+  roundedRect(24,34,185,13,5,"#8b542e","#382719");
+  const jars = ["#d9e7d2","#f0c6a4","#e6d18b","#c9d9e8"];
+  for (let i=0;i<4;i++) {
+    roundedRect(37+i*40,4,25,30,5,jars[i],"#684225");
+  }
+
+  // Estufa y horno.
+  roundedRect(525,16,165,125,12,"#e8e2d5","#382719");
+  for (let i=0;i<4;i++) {
+    ctx.beginPath();
+    ctx.arc(550+(i%2)*65,42+Math.floor(i/2)*35,13,0,Math.PI*2);
+    ctx.strokeStyle = "#54483c";
+    ctx.lineWidth = 5;
+    ctx.stroke();
+  }
+  roundedRect(545,88,125,42,6,"#b7c0c2","#382719");
+
+  // Mueble inferior y encimera.
+  roundedRect(18,662,684,76,10,"#b77b45","#382719");
+  for (let x=35;x<700;x+=86) {
+    ctx.strokeStyle = "#744523";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(x,672,72,56);
+    ctx.beginPath();
+    ctx.arc(x+36,700,3,0,Math.PI*2);
+    ctx.fillStyle = "#f3d28a";
+    ctx.fill();
+  }
+  ctx.fillStyle = "#8f603b";
+  ctx.fillRect(0,645,720,17);
+  ctx.fillStyle = "#d5a36b";
+  ctx.fillRect(0,645,720,5);
+
+  ctx.font = "28px sans-serif";
+  ctx.fillText("🥣",30,615);
+  ctx.fillText("🍯",650,615);
+  ctx.fillStyle = "#704522";
+  ctx.font = "bold 18px system-ui";
+  ctx.fillText("COCINA",300,32);
+}
+
+function drawBoard() {
+  const size = CELL * COLS;
+  roundedRect(BOARD_X-8,BOARD_Y-8,size+16,size+16,15,"#fff8e6","#382719");
+  for (let y=0;y<ROWS;y++) {
+    for (let x=0;x<COLS;x++) {
+      ctx.fillStyle = (x+y)%2===0 ? "#f2e4bd" : "#ead8a9";
+      ctx.fillRect(BOARD_X+x*CELL,BOARD_Y+y*CELL,CELL,CELL);
+      ctx.strokeStyle = "#d4bd8e";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(BOARD_X+x*CELL,BOARD_Y+y*CELL,CELL,CELL);
+    }
+  }
+}
+
+function drawCheese(p) {
+  if (!p) return;
+  const x = BOARD_X+p.x*CELL;
+  const y = BOARD_Y+p.y*CELL;
+  ctx.save();
+  ctx.translate(x+21,y+21);
+  ctx.beginPath();
+  ctx.moveTo(-14,10);
+  ctx.lineTo(13,10);
+  ctx.lineTo(8,-12);
+  ctx.closePath();
+  ctx.fillStyle = "#ffc928";
+  ctx.fill();
+  ctx.strokeStyle = "#70451e";
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+  ctx.fillStyle = "#e49b16";
+  for (const [a,b] of [[-3,2],[5,-4],[-7,7]]) {
+    ctx.beginPath();
+    ctx.arc(a,b,2.5,0,Math.PI*2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawCrate(p) {
+  const x = BOARD_X+p.x*CELL+4;
+  const y = BOARD_Y+p.y*CELL+4;
+  roundedRect(x,y,CELL-8,CELL-8,5,"#a96b37","#55331d");
+  ctx.strokeStyle = "#e0aa69";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(x+5,y+5);
+  ctx.lineTo(x+CELL-13,y+CELL-13);
+  ctx.moveTo(x+CELL-13,y+5);
+  ctx.lineTo(x+5,y+CELL-13);
+  ctx.stroke();
+}
+
+function drawMouse() {
+  snake.slice(1).forEach((s,i) => {
+    const x = BOARD_X+s.x*CELL+21;
+    const y = BOARD_Y+s.y*CELL+21;
+    ctx.beginPath();
+    ctx.arc(x,y,13,0,Math.PI*2);
+    ctx.fillStyle = i===0 ? "#92979a" : "#aeb2b4";
+    ctx.fill();
+    ctx.strokeStyle = "#51575a";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  });
+
+  const h = snake[0];
+  if (!h) return;
+  const x = BOARD_X+h.x*CELL+21;
+  const y = BOARD_Y+h.y*CELL+21;
+
+  // Cola.
+  ctx.beginPath();
+  ctx.moveTo(x-direction.x*12,y-direction.y*12);
+  ctx.quadraticCurveTo(
+    x-direction.x*23+direction.y*9,
+    y-direction.y*23-direction.x*9,
+    x-direction.x*30,
+    y-direction.y*30
+  );
+  ctx.strokeStyle = "#777d80";
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  // Orejas.
+  for (const side of [-1,1]) {
+    ctx.beginPath();
+    ctx.arc(x+side*10,y-11,8,0,Math.PI*2);
+    ctx.fillStyle = "#f2a1b5";
+    ctx.fill();
+    ctx.strokeStyle = "#555";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+
+  // Cabeza, ojos y nariz.
+  ctx.beginPath();
+  ctx.arc(x,y,14,0,Math.PI*2);
+  ctx.fillStyle = "#92999c";
+  ctx.fill();
+  ctx.strokeStyle = "#4b5052";
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+
+  ctx.fillStyle = "#171717";
+  const ex = x+direction.x*5-direction.y*5;
+  const ey = y+direction.y*5+direction.x*5;
+  ctx.beginPath();
+  ctx.arc(ex,ey,2.5,0,Math.PI*2);
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.arc(x+direction.x*11,y+direction.y*11,2.5,0,Math.PI*2);
+  ctx.fillStyle = "#e58a9e";
+  ctx.fill();
+}
+
+function draw() {
+  drawKitchen();
+  drawBoard();
+  obstacles.forEach(drawCrate);
+  drawCheese(cheese);
+  drawMouse();
+
+  ctx.fillStyle = "#57381f";
+  ctx.font = "bold 18px system-ui";
+  ctx.textAlign = "center";
+  ctx.fillText(`NIVEL ${level+1} • ${collected}/${targets[level]} QUESOS`,360,132);
+  ctx.textAlign = "left";
+}
+
+function togglePause() {
+  if (state === "playing") {
+    state = "paused";
+    cancelAnimationFrame(animationId);
+    $("panelTitle").textContent = "Juego en pausa";
+    $("panelText").textContent = "Tu ratoncito está descansando. Continúa cuando estés listo.";
+    $("mainButton").textContent = "Continuar";
+    $("mainButton").hidden = false;
+    $("nextLevelButton").hidden = true;
+    $("levelRestartButton").hidden = true;
+    $("overlay").hidden = false;
+    $("pauseButton").textContent = "▶ Continuar";
+  } else if (state === "paused") {
+    state = "playing";
+    $("overlay").hidden = true;
+    $("pauseButton").textContent = "⏸ Pausar";
+    lastTime = 0;
+    accumulator = 0;
+    animationId = requestAnimationFrame(loop);
+  }
+}
+
+$("welcomeStartButton").addEventListener("click",() => {
+  $("welcomeScreen").hidden = true;
+  $("overlay").hidden = false;
+  $("panelTitle").textContent = "¿Cómo jugar?";
+  $("panelText").textContent = "El ratón avanza automáticamente una casilla a la vez. Cambia su dirección para alcanzar los quesos.";
+  $("mainButton").textContent = "¡A jugar!";
+  $("mainButton").hidden = false;
+  $("nextLevelButton").hidden = true;
+  $("levelRestartButton").hidden = true;
+  state = "ready";
+});
+
+$("mainButton").addEventListener("click",() => {
+  if (state === "paused") togglePause();
+  else startGame();
+});
+
+$("nextLevelButton").addEventListener("click",beginNextLevel);
+$("levelRestartButton").addEventListener("click",startGame);
+
+$("pauseButton").addEventListener("click",togglePause);
+
+$("restartButton").addEventListener("click",() => {
+  $("welcomeScreen").hidden = true;
+  cancelAnimationFrame(animationId);
+  state = "ready";
+  level = 0;
+  score = 0;
+  makeLevel();
+  $("panelTitle").textContent = "¡Vamos otra vez!";
+  $("panelText").textContent = "Presiona comenzar para iniciar desde el nivel 1.";
+  $("mainButton").textContent = "Comenzar juego";
+  $("mainButton").hidden = false;
+  $("nextLevelButton").hidden = true;
+  $("levelRestartButton").hidden = true;
+  $("overlay").hidden = false;
+  $("pauseButton").textContent = "⏸ Pausar";
+  lastTime = 0;
+  accumulator = 0;
+});
+
+document.addEventListener("keydown",e => {
+  const keys = {
+    ArrowUp:"up",w:"up",W:"up",
+    ArrowDown:"down",s:"down",S:"down",
+    ArrowLeft:"left",a:"left",A:"left",
+    ArrowRight:"right",d:"right",D:"right"
+  };
+  if (keys[e.key]) {
+    e.preventDefault();
+    setDirection(keys[e.key]);
+  }
+  if (e.code === "Space" && (state === "playing" || state === "paused")) {
+    e.preventDefault();
+    togglePause();
+  }
+});
+
+document.querySelectorAll("[data-dir]").forEach(btn => {
+  btn.addEventListener("pointerdown",e => {
+    e.preventDefault();
+    setDirection(btn.dataset.dir);
+  });
+  // Respaldo para navegadores que no implementen Pointer Events.
+  btn.addEventListener("click",() => setDirection(btn.dataset.dir));
+});
+
+// Preparar la pantalla inicial sin iniciar el ciclo de animación.
+makeLevel();
+state = "ready";
+$("overlay").hidden = true;
+$("welcomeScreen").hidden = false;
+draw();
+
+})();
+</script>
+</body>
+</html>
